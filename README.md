@@ -1,5 +1,7 @@
 # 📚💅 Cite & Slay
 
+![Cite & Slay: catch fake citations before your professor does](docs/banner.png)
+
 **Catch fake citations before your professor does.**
 
 AI chatbots write references that look perfect and don't exist. Students lose marks for them, and lawyers have been sanctioned for filing them in court. Cite & Slay takes an essay or a chatbot answer and checks every citation in four steps:
@@ -11,7 +13,22 @@ AI chatbots write references that look perfect and don't exist. Students lose ma
 | 3 | **Does it back the claim?** | An LLM reads the real paper's abstract and judges *supports / partial / unrelated / contradicts*. Its evidence quote is checked word for word against the abstract |
 | 4 | **What should I cite instead?** | Searches for real, well-cited papers that back the claim, and rebuilds a corrected APA or BibTeX reference list |
 
-**Live demo:** https://cite-and-slay.vercel.app · **Video:** https://youtu.be/Y8ooMUsoou4
+| | |
+|---|---|
+| 🌐 **Live app** | https://cite-and-slay.vercel.app |
+| 🎬 **Demo video** | https://youtu.be/Y8ooMUsoou4 |
+| 🏆 **Hackathon** | [SLAY HACKS 2026](https://slayy-hacks.devpost.com/), submitted ✅ |
+
+**Try it in 10 seconds:** open the live app, click **"AI-written essay on sleep"**, then **Check my citations**.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Results overview](docs/screenshots/2-results-overview.png) | ![Wrong year and fake DOI](docs/screenshots/3-wrong-year-and-fake-doi.png) |
+| **Health score + annotated text**: every sentence coloured by its weakest source | **Field diffs**: wrong year, and a real DOI attached to a paper that doesn't exist |
+| ![Misattribution and replacement](docs/screenshots/4-misattribution-and-replacement.png) | ![Overclaim with verified quote](docs/screenshots/6-overclaim-with-verified-quote.png) |
+| **Misattribution**: a real paper cited for something it never says, with real replacements | **Overclaiming**: "every vision task" marked partial, with a word-for-word verified quote |
 
 ## What it catches
 
@@ -75,4 +92,10 @@ Deploys to Vercel as-is (`/api/check` runs as a Node function with a 60s limit).
 
 It checks abstracts, not full texts, so a claim backed only by a paper's body may show as *partial* or *can't check*. Books, web pages and very new or obscure work may not be indexed. Treat it as a checking aid and open the source yourself before you cite it.
 
-Built for **SLAY HACKS 2026**.
+## Built with
+
+Next.js 15 · React 19 · TypeScript · Vercel · Google Gemini · OpenAlex · Semantic Scholar · Crossref · Vitest
+
+---
+
+Built for **SLAY HACKS 2026** by [@shineyrbl-byte](https://github.com/shineyrbl-byte). It's a checking aid, not a final verdict: always open the source yourself before you cite it.
