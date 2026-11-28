@@ -1,36 +1,78 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 📚💅 Cite & Slay
 
-## Getting Started
+**Catch fake citations before your professor does.**
 
-First, run the development server:
+AI chatbots write references that look perfect and don't exist. Students lose marks for them, and lawyers have been sanctioned for filing them in court. Cite & Slay takes an essay or a chatbot answer and checks every citation in four steps:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| | Question | How |
+|---|---|---|
+| 1 | **Does it exist?** | Looks up each reference by DOI and title in OpenAlex, Semantic Scholar and Crossref (250M+ works) |
+| 2 | **Are the details right?** | Compares title, authors, year and DOI with the real record and shows a written → real diff |
+| 3 | **Does it back the claim?** | An LLM reads the real paper's abstract and judges *supports / partial / unrelated / contradicts*. Its evidence quote is checked word for word against the abstract |
+| 4 | **What should I cite instead?** | Searches for real, well-cited papers that back the claim, and rebuilds a corrected APA or BibTeX reference list |
+
+**Live demo:** _coming soon_ · **Video:** _coming soon_
+
+## What it catches
+
+- **Invented papers**: no such work in any index
+- **Real DOI, fake paper**: a real DOI attached to a title that doesn't exist (a classic hallucination pattern)
+- **Wrong details**: real paper, wrong year, authors or DOI
+- **Misattribution**: a real paper cited for something it never says ("Attention Is All You Need" cited for a claim about the immune system)
+- **Overclaiming**: the paper found a correlation in mice and the essay says it causes the effect in people (needs the LLM judge)
+
+## Responsible AI by design
+
+- **Facts come from databases, not the model.** Whether a paper exists, and its metadata, comes only from OpenAlex, Semantic Scholar and Crossref. The LLM never decides whether a paper exists.
+- **No invented evidence.** The judge may only use the abstract and must quote it. Every quote is checked against the abstract, and any quote that isn't really there is thrown out and the user is told.
+- **Honest uncertainty.** If there's no abstract, the result is *Can't check*, not a guess. A later reprint is never blamed on the writer as a "wrong year".
+- **Works without AI.** With no API key, a transparent keyword-overlap judge takes over and the UI says so.
+- **Private.** Text is processed in memory and never stored.
+
+## Architecture
+
+```
+text ──► parse.ts ──► references + cited sentences (deterministic, unit-tested)
+              │
+              ▼
+        resolve.ts ──► scholar.ts ──► OpenAlex ║ Semantic Scholar ║ Crossref (parallel, cached)
+              │          verified / mismatch / not_found + field diffs
+              ▼
+        support.ts ──► llm.ts (Gemini / Groq, JSON mode, temp 0) ──► quote verification
+              │
+              ▼
+        suggest.ts ──► claim search + LLM rerank ──► replacement papers
+              │
+              ▼
+  /api/check streams NDJSON events ──► React UI updates live
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- `src/lib/parse.ts`: reference-list detection; APA, IEEE, MLA and loose formats; numeric (`[1-3]`) and author-year (`(Lee et al., 2019; Wong, 2021)`, `Lee (2019)`) citations
+- `src/lib/resolve.ts`: candidate scoring (title Dice + token containment, author overlap with typo tolerance, year) and the DOI cross-check
+- `src/lib/support.ts`: batched LLM judge with verbatim-quote verification and a heuristic fallback
+- `src/lib/format.ts`: APA 7 and BibTeX output built from the real metadata
+- `tests/`: 22 Vitest tests
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+cp .env.example .env.local   # add a free Gemini key (optional but recommended)
+npm run dev                  # http://localhost:3000
+npm test
+```
 
-## Learn More
+| Variable | Needed? | Where to get it (free) |
+|---|---|---|
+| `GEMINI_API_KEY` | Recommended: turns on the AI judge | https://aistudio.google.com/apikey |
+| `GROQ_API_KEY` | Alternative to Gemini | https://console.groq.com/keys |
+| `OPENALEX_API_KEY` | Recommended: avoids shared-IP rate limits | https://openalex.org/settings/api |
+| `S2_API_KEY` | Optional | https://www.semanticscholar.org/product/api |
 
-To learn more about Next.js, take a look at the following resources:
+Deploys to Vercel as-is (`/api/check` runs as a Node function with a 60s limit).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Limits
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+It checks abstracts, not full texts, so a claim backed only by a paper's body may show as *partial* or *can't check*. Books, web pages and very new or obscure work may not be indexed. Treat it as a checking aid and open the source yourself before you cite it.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Built for **SLAY HACKS 2026**.
