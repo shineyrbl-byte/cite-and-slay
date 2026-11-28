@@ -6,7 +6,6 @@ import { resolveReference } from "./resolve";
 import { enrichAbstract } from "./scholar";
 import { judgeSupport, type SupportJob } from "./support";
 import { suggestFor } from "./suggest";
-import { activeProvider } from "./llm";
 
 export const LIMITS = { chars: 30000, refs: 40, suggestClaims: 6 };
 
@@ -82,5 +81,7 @@ export async function runCheck(text: string, emit: (e: StreamEvent) => void): Pr
       }
     });
   }
-  emit({ type: "done", ms: Date.now() - t0, aiMode: activeProvider() ? "llm" : "heuristic" });
+  // Report what actually happened, not what was configured: if every AI call failed, say so.
+  const usedLlm = supports.some((s) => s.judge === "llm");
+  emit({ type: "done", ms: Date.now() - t0, aiMode: usedLlm ? "llm" : "heuristic" });
 }

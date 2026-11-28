@@ -27,8 +27,12 @@ function extractJson(text: string): unknown {
   return JSON.parse(body.slice(start, Math.max(body.lastIndexOf("}"), body.lastIndexOf("]")) + 1));
 }
 
-async function callGemini(system: string, user: string): Promise<string> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+// Google retires model ids for new accounts over time, so try a short list and remember
+// the first one that answers. GEMINI_MODEL, if set, is tried first.
+const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"];
+let workingGeminiModel: string | null = null;
+
+async function callGeminiModel(model: string, system: string, user: string): Promise<{ status: number; text: string }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   return withTimeout(async (signal) => {
     const res = await fetch(url, {
@@ -41,10 +45,27 @@ async function callGemini(system: string, user: string): Promise<string> {
         generationConfig: { temperature: 0, responseMimeType: "application/json" },
       }),
     });
-    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    if (!res.ok) return { status: res.status, text: (await res.text()).slice(0, 300) };
     const j = await res.json();
-    return (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+    return { status: 200, text: (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("") };
   });
+}
+
+async function callGemini(system: string, user: string): Promise<string> {
+  const candidates = workingGeminiModel
+    ? [workingGeminiModel]
+    : [...new Set([process.env.GEMINI_MODEL, ...GEMINI_MODELS].filter(Boolean) as string[])];
+  let last = "";
+  for (const model of candidates) {
+    const r = await callGeminiModel(model, system, user);
+    if (r.status === 200) {
+      workingGeminiModel = model;
+      return r.text;
+    }
+    last = `Gemini ${model} HTTP ${r.status}: ${r.text}`;
+    if (r.status !== 404 && r.status !== 400) break; // only retired/unknown models move on
+  }
+  throw new Error(last);
 }
 
 async function callGroq(system: string, user: string): Promise<string> {
