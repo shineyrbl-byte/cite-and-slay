@@ -11,7 +11,7 @@ AI chatbots write references that look perfect and don't exist. Students lose ma
 | 3 | **Does it back the claim?** | An LLM reads the real paper's abstract and judges *supports / partial / unrelated / contradicts*. Its evidence quote is checked word for word against the abstract |
 | 4 | **What should I cite instead?** | Searches for real, well-cited papers that back the claim, and rebuilds a corrected APA or BibTeX reference list |
 
-**Live demo:** https://cite-and-slay.vercel.app · **Video:** _coming soon_
+**Live demo:** https://cite-and-slay.vercel.app · **Video:** https://youtu.be/Y8ooMUsoou4
 
 ## What it catches
 
