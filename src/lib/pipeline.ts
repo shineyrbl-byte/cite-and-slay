@@ -73,7 +73,8 @@ export async function runCheck(text: string, emit: (e: StreamEvent) => void): Pr
     emit({ type: "status", message: `Finding real sources for ${Math.min(bad.length, LIMITS.suggestClaims)} weak claims…` });
     const exclude = new Set<string>();
     for (const r of resolved.values()) if (r.match) exclude.add(r.match.doi ?? r.match.id);
-    await pool(bad.slice(0, LIMITS.suggestClaims), 3, async (c) => {
+    // One at a time: free AI tiers allow only a few requests per minute.
+    await pool(bad.slice(0, LIMITS.suggestClaims), 1, async (c) => {
       try {
         emit({ type: "suggestions", result: await suggestFor(c, exclude) });
       } catch {
