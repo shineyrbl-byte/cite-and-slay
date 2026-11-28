@@ -44,7 +44,7 @@ export async function suggestFor(claim: Claim, exclude: Set<string>): Promise<Su
       const k = keywordOverlap(claimText, `${w.title} ${w.abstract ?? ""}`);
       return { w, k, s: k.score + Math.min(0.15, Math.log10((w.citedBy ?? 0) + 1) / 30) };
     })
-    .filter((x) => x.k.score >= 0.25)
+    .filter((x) => x.k.score >= 0.4)
     .sort((a, b) => b.s - a.s)
     .slice(0, 3);
   return {

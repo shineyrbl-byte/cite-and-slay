@@ -69,7 +69,7 @@ export function authorOverlap(writtenSurnames: string[], actualNames: string[]):
   let hit = 0;
   for (const w of writtenSurnames) {
     const s = normalize(w);
-    if (s && actual.some((a) => a.split(" ").includes(s) || a.endsWith(s))) hit++;
+    if (s && actual.some((a) => sameSurname(s, a))) hit++;
   }
   return hit / writtenSurnames.length;
 }
@@ -84,4 +84,14 @@ export function keywordOverlap(claim: string, passage: string): { score: number;
 
 export function stem(t: string): string {
   return t.replace(/(ations?|ings?|ed|es|s|ly|ment|ity)$/, "");
+}
+
+/** Surname matches a full name, tolerating index typos/OCR ("Wahlstrom" ~ "Wahistrom"). */
+export function sameSurname(writtenSurname: string, fullName: string): boolean {
+  const s = normalize(writtenSurname);
+  const a = normalize(fullName);
+  if (!s || !a) return false;
+  if (a.split(" ").includes(s) || a.endsWith(s)) return true;
+  const last = a.split(" ").pop() ?? "";
+  return s.length >= 5 && dice(s, last) >= 0.75;
 }

@@ -37,7 +37,7 @@ export interface ScholarWork {
   abstract?: string;
   citedBy?: number;
   url?: string;
-  source: "openalex" | "crossref";
+  source: "openalex" | "crossref" | "semanticscholar";
 }
 
 export type ExistenceVerdict = "verified" | "mismatch" | "not_found";

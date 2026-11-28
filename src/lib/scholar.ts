@@ -92,6 +92,16 @@ async function openAlexSearch(query: string, perPage = 6, extraFilter?: string):
   return (r?.results ?? []).map(fromOA);
 }
 
+/** Exact-ish title lookup, most-cited first, so originals beat reprints and preprints. */
+async function openAlexTitleSearch(title: string, perPage = 5): Promise<ScholarWork[]> {
+  const t = title.replace(/[,:;|()"'!?]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (t.length < 6) return [];
+  const r = await getJson<{ results: OAWork[] }>(
+    oaUrl("works", { filter: `title.search:${t}`, sort: "cited_by_count:desc", per_page: String(perPage) })
+  );
+  return (r?.results ?? []).map(fromOA);
+}
+
 // ---------- Crossref ----------
 
 interface CRItem {
@@ -134,6 +144,77 @@ async function crossrefSearch(query: string, rows = 6): Promise<ScholarWork[]> {
   return (r?.message.items ?? []).map(fromCR);
 }
 
+// ---------- Semantic Scholar (best effort; throttled without a key) ----------
+
+interface S2Paper {
+  paperId: string;
+  title?: string;
+  year?: number;
+  venue?: string;
+  abstract?: string | null;
+  citationCount?: number;
+  externalIds?: { DOI?: string };
+  authors?: { name: string }[];
+}
+const S2_FIELDS = "title,year,venue,abstract,citationCount,externalIds,authors";
+
+function s2Headers(): Record<string, string> {
+  return process.env.S2_API_KEY ? { "x-api-key": process.env.S2_API_KEY } : {};
+}
+
+async function s2Get<T>(url: string): Promise<T | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const hit = cache.get(url);
+    if (hit) return hit.value as T;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": UA, ...s2Headers() }, signal: ctrl.signal });
+      if (res.status === 429) {
+        await new Promise((r) => setTimeout(r, 1200));
+        continue;
+      }
+      if (res.status === 404) return null;
+      if (!res.ok) return null;
+      const value = (await res.json()) as T;
+      cache.set(url, { at: Date.now(), value });
+      return value;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+function fromS2(p: S2Paper): ScholarWork {
+  const doi = p.externalIds?.DOI?.toLowerCase();
+  return {
+    id: `s2:${p.paperId}`,
+    title: (p.title ?? "").trim(),
+    authors: (p.authors ?? []).map((a) => a.name),
+    year: p.year ?? undefined,
+    venue: p.venue || undefined,
+    doi,
+    abstract: p.abstract ?? undefined,
+    citedBy: p.citationCount,
+    url: doi ? `https://doi.org/${doi}` : `https://www.semanticscholar.org/paper/${p.paperId}`,
+    source: "semanticscholar",
+  };
+}
+
+async function s2Search(query: string, n = 6): Promise<ScholarWork[]> {
+  const u = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query.slice(0, 300))}&limit=${n}&fields=${S2_FIELDS}`;
+  const r = await s2Get<{ data?: S2Paper[] }>(u);
+  return (r?.data ?? []).map(fromS2);
+}
+
+async function s2ByDoi(doi: string): Promise<ScholarWork | null> {
+  const r = await s2Get<S2Paper>(`https://api.semanticscholar.org/graph/v1/paper/DOI:${encodeURIComponent(doi)}?fields=${S2_FIELDS}`);
+  return r ? fromS2(r) : null;
+}
+
 // ---------- Public API: OpenAlex first, Crossref when OpenAlex fails ----------
 
 export async function lookupDoi(doi: string): Promise<ScholarWork | null> {
@@ -150,44 +231,40 @@ export async function lookupDoi(doi: string): Promise<ScholarWork | null> {
   }
 }
 
-export async function searchWorks(query: string, n = 6): Promise<ScholarWork[]> {
-  let oa: ScholarWork[] = [];
-  try {
-    oa = await openAlexSearch(query, n);
-  } catch {
-    /* budget exhausted or down */
-  }
-  if (oa.length) return oa;
-  try {
-    return await crossrefSearch(query, n);
-  } catch {
-    return [];
-  }
+/** Query every index in parallel and pool the candidates; the resolver picks the best. */
+export async function searchWorks(query: string, n = 6, title?: string): Promise<ScholarWork[]> {
+  const settled = await Promise.allSettled([
+    title ? openAlexTitleSearch(title) : openAlexSearch(query, n),
+    s2Search(query, n),
+    crossrefSearch(query, n),
+  ]);
+  return settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
 }
 
-/** Search for works that might support a claim; prefer well-cited works with abstracts. */
+/** Search for works that might support a claim; prefer ones with abstracts. */
 export async function searchForClaim(claim: string, n = 8): Promise<ScholarWork[]> {
-  try {
-    const r = await openAlexSearch(claim, n, "has_abstract:true");
-    if (r.length) return r;
-  } catch {
-    /* fall back */
-  }
-  try {
-    return (await crossrefSearch(claim, n)).filter((w) => w.title);
-  } catch {
-    return [];
-  }
+  const settled = await Promise.allSettled([openAlexSearch(claim, n, "has_abstract:true"), s2Search(claim, n)]);
+  let out = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  if (!out.length) out = await crossrefSearch(claim, n).catch(() => []);
+  const seen = new Set<string>();
+  return out.filter((w) => {
+    const k = w.doi ?? w.title.toLowerCase();
+    if (!w.title || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 }
 
-/** If a matched work has no abstract (common with Crossref), try to get one from OpenAlex. */
+/** If a matched work has no abstract (common with Crossref), try the other indexes. */
 export async function enrichAbstract(w: ScholarWork): Promise<ScholarWork> {
-  if (w.abstract || !w.doi || w.source === "openalex") return w;
-  try {
-    const oa = await openAlexByDoi(w.doi);
-    if (oa?.abstract) return { ...w, abstract: oa.abstract };
-  } catch {
-    /* keep as is */
+  if (w.abstract || !w.doi) return w;
+  for (const get of [openAlexByDoi, s2ByDoi]) {
+    try {
+      const other = await get(w.doi);
+      if (other?.abstract) return { ...w, abstract: other.abstract };
+    } catch {
+      /* try the next one */
+    }
   }
   return w;
 }

@@ -36,3 +36,18 @@ describe("fieldIssues", () => {
     expect(fieldIssues(ref, real)).toEqual([]);
   });
 });
+
+describe("reprints", () => {
+  it("does not blame the writer when only a later reprint is found", () => {
+    const ref = parseReference("Diekelmann, S., & Born, J. (2010). The memory function of sleep. Nature Reviews Neuroscience.", "1");
+    expect(fieldIssues(ref, { ...real, year: 2025 })).toEqual([]);
+  });
+});
+
+describe("fuzzy surnames", () => {
+  it("tolerates index typos but not different people", async () => {
+    const { sameSurname } = await import("../src/lib/text");
+    expect(sameSurname("Wahlstrom", "Kyla Wahistrom")).toBe(true);
+    expect(sameSurname("Smith", "Jane Smyth-Jones")).toBe(false);
+  });
+});

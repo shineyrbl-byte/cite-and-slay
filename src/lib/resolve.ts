@@ -1,7 +1,7 @@
 // Decide whether a written reference points to a real work, and which fields are wrong.
 
 import type { FieldIssue, ParsedReference, ResolveResult, ScholarWork } from "./types";
-import { authorOverlap, normalize, surname, titleSimilarity } from "./text";
+import { authorOverlap, sameSurname, titleSimilarity } from "./text";
 import { lookupDoi, searchWorks } from "./scholar";
 
 export interface ScoredCandidate {
@@ -31,7 +31,7 @@ export function fieldIssues(ref: ParsedReference, w: ScholarWork): FieldIssue[] 
   }
   if (ref.authors.length && w.authors.length) {
     const overlap = authorOverlap(ref.authors, w.authors);
-    const firstOk = normalize(ref.authors[0]) === surname(w.authors[0]);
+    const firstOk = sameSurname(ref.authors[0], w.authors[0]);
     if (overlap < 0.5 || !firstOk) {
       issues.push({
         field: "authors",
@@ -40,7 +40,9 @@ export function fieldIssues(ref: ParsedReference, w: ScholarWork): FieldIssue[] 
       });
     }
   }
-  if (ref.year && w.year && ref.year !== w.year && Math.abs(ref.year - w.year) > 1) {
+  // Only flag when the written year is LATER than the real one. An earlier written year
+  // means we matched a later reprint/version, which is not the writer's mistake.
+  if (ref.year && w.year && ref.year - w.year > 1) {
     issues.push({ field: "year", written: String(ref.year), actual: String(w.year) });
   }
   if (ref.doi && w.doi && ref.doi !== w.doi) {
@@ -100,11 +102,14 @@ export async function resolveReference(ref: ParsedReference): Promise<ResolveRes
 
 async function bestByTitle(ref: ParsedReference): Promise<ScoredCandidate | null> {
   const q = [ref.title ?? ref.raw, ref.authors[0]].filter(Boolean).join(" ");
-  let cands = await searchWorks(q);
+  let cands = await searchWorks(q, 6, ref.title);
   // A title + author query can miss when the author is wrong (itself a finding), so retry title only.
   if (ref.title && ref.authors.length && !cands.some((c) => titleSimilarity(ref.title!, c.title) > 0.8)) {
     cands = cands.concat(await searchWorks(ref.title));
   }
   if (!cands.length) return null;
-  return cands.map((c) => scoreCandidate(ref, c)).sort((a, b) => b.score - a.score)[0];
+  // Near-ties (reprints, preprints) go to the most-cited version, which is usually the original.
+  return cands
+    .map((c) => scoreCandidate(ref, c))
+    .sort((a, b) => b.score - a.score + (Math.abs(b.score - a.score) < 0.02 ? Math.sign((b.work.citedBy ?? 0) - (a.work.citedBy ?? 0)) * 0.001 : 0))[0];
 }
