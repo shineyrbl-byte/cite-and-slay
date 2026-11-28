@@ -218,7 +218,7 @@ export default function Home() {
 
                 <section aria-label="References">
                   <h2 className="panel-title">References</h2>
-                  <p className="panel-sub">Each source, checked against OpenAlex and Crossref.</p>
+                  <p className="panel-sub">Each source, checked against OpenAlex, Semantic Scholar and Crossref.</p>
                   <div className="refs">
                     {doc.references.map((ref) => {
                       const r = resolved[ref.id];
@@ -411,7 +411,7 @@ function Summary({
           <span className="pill ok"><span className="dot" /> {counts.verified} real &amp; correct</span>
           <span className="pill warn"><span className="dot" /> {counts.mismatch} wrong details</span>
           <span className="pill bad"><span className="dot" /> {counts.fake} not found</span>
-          <span className="pill info">{counts.backed}/{counts.backed + counts.weak + counts.unbacked || claims} claims backed</span>
+          <span className="pill info">{counts.backed} of {claims} cited sentences fully backed</span>
         </div>
         <p className="mode">
           {total} references · {claims} cited sentences

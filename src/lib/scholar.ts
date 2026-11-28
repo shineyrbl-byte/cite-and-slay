@@ -241,6 +241,9 @@ export async function searchWorks(query: string, n = 6, title?: string): Promise
   return settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
 }
 
+// Peer-review reports, editorials and errata are indexed like papers but aren't citable evidence.
+const NOT_A_PAPER = /^(reviewer #?\d|author response|decision letter|review for|reply to|erratum|correction to|retraction|editorial\b|peer review)/i;
+
 /** Search for works that might support a claim; prefer ones with abstracts. */
 export async function searchForClaim(claim: string, n = 8): Promise<ScholarWork[]> {
   const settled = await Promise.allSettled([openAlexSearch(claim, n, "has_abstract:true"), s2Search(claim, n)]);
@@ -249,7 +252,7 @@ export async function searchForClaim(claim: string, n = 8): Promise<ScholarWork[
   const seen = new Set<string>();
   return out.filter((w) => {
     const k = w.doi ?? w.title.toLowerCase();
-    if (!w.title || seen.has(k)) return false;
+    if (!w.title || seen.has(k) || NOT_A_PAPER.test(w.title)) return false;
     seen.add(k);
     return true;
   });

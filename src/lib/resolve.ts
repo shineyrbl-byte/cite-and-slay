@@ -53,7 +53,7 @@ export function fieldIssues(ref: ParsedReference, w: ScholarWork): FieldIssue[] 
 
 function noteFor(verdict: ResolveResult["verdict"], issues: FieldIssue[], w?: ScholarWork): string {
   if (verdict === "not_found")
-    return "No matching work in OpenAlex or Crossref. This reference may be fabricated, or it is too obscure or garbled to find.";
+    return "No matching work in OpenAlex, Semantic Scholar or Crossref. This reference may be fabricated, or it is too obscure or garbled to find.";
   if (verdict === "verified") return `Found it${w?.venue ? ` in ${w.venue}` : ""}. Details match.`;
   const fields = issues.map((i) => i.field).join(", ");
   return `This is a real work, but the ${fields} ${issues.length > 1 ? "don't" : "doesn't"} match what's written.`;

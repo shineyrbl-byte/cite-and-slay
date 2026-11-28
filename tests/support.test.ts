@@ -36,7 +36,7 @@ describe("heuristicJudge", () => {
 });
 
 describe("claimQuery", () => {
-  it("drops markers and stopwords", () => {
-    expect(claimQuery("Sleep improves the memory of teenagers [3].")).toBe("sleep improves memory teenagers");
+  it("drops markers, stopwords and generic research words", () => {
+    expect(claimQuery("Sleep improves the memory of teenagers [3].")).toBe("sleep memory teenagers");
   });
 });

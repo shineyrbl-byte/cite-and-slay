@@ -74,9 +74,14 @@ export function authorOverlap(writtenSurnames: string[], actualNames: string[]):
   return hit / writtenSurnames.length;
 }
 
+// Words that appear in almost every abstract and say nothing about the topic.
+const GENERIC = new Set(
+  "study studies found find finds showed shows show research results result evidence large small high higher low lower less more most many much also after before during between among which while than those these other such have been were was will would could should can may might into over under about across within without because however although therefore thus whether often lead leads increase increased decrease reduced improve improves effect effects role significant significantly longitudinal recent scored using based paper data analysis review people years year time times new first known well".split(" ")
+);
+
 /** Keyword overlap between a claim and a passage, for the no-LLM fallback judge. */
 export function keywordOverlap(claim: string, passage: string): { score: number; shared: string[] } {
-  const c = [...new Set(tokens(claim))].filter((t) => t.length > 3 && !/^\d+$/.test(t));
+  const c = [...new Set(tokens(claim))].filter((t) => t.length > 3 && !/^\d+$/.test(t) && !GENERIC.has(t));
   const p = new Set(tokens(passage).map(stem));
   const shared = c.filter((t) => p.has(stem(t)));
   return { score: c.length ? shared.length / c.length : 0, shared };
@@ -94,4 +99,8 @@ export function sameSurname(writtenSurname: string, fullName: string): boolean {
   if (a.split(" ").includes(s) || a.endsWith(s)) return true;
   const last = a.split(" ").pop() ?? "";
   return s.length >= 5 && dice(s, last) >= 0.75;
+}
+
+export function isGeneric(t: string): boolean {
+  return GENERIC.has(t);
 }

@@ -3,12 +3,12 @@
 import type { Claim, ScholarWork, Suggestion } from "./types";
 import { searchForClaim } from "./scholar";
 import { llmJson } from "./llm";
-import { keywordOverlap, tokens } from "./text";
+import { isGeneric, keywordOverlap, tokens } from "./text";
 import { stripMarkers } from "./support";
 
 /** Turn a sentence into a compact keyword query. */
 export function claimQuery(sentence: string): string {
-  const t = tokens(stripMarkers(sentence)).filter((w) => w.length > 2 && !/^\d+$/.test(w));
+  const t = tokens(stripMarkers(sentence)).filter((w) => w.length > 2 && !/^\d+$/.test(w) && !isGeneric(w));
   return [...new Set(t)].slice(0, 10).join(" ");
 }
 
@@ -44,7 +44,7 @@ export async function suggestFor(claim: Claim, exclude: Set<string>): Promise<Su
       const k = keywordOverlap(claimText, `${w.title} ${w.abstract ?? ""}`);
       return { w, k, s: k.score + Math.min(0.15, Math.log10((w.citedBy ?? 0) + 1) / 30) };
     })
-    .filter((x) => x.k.score >= 0.4)
+    .filter((x) => x.k.score >= 0.5 && x.k.shared.length >= 2)
     .sort((a, b) => b.s - a.s)
     .slice(0, 3);
   return {
